@@ -1,0 +1,19 @@
+# Python 编译缓存与运行产物
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# 环境变量与本地密钥配置
+.env
+.env.*
+
+# 编辑器与系统临时文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
