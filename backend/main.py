@@ -1,6 +1,9 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from sqlalchemy import select
+
+from database import RecordDB, SessionLocal
 
 app = FastAPI()
 app.add_middleware(
@@ -10,18 +13,6 @@ app.add_middleware(
   allow_methods=["*"],
   allow_headers=["*"],
 )
-
-# 用一个列表假装数据库，每一笔账单是一个字典
-records = [
-  {"id": 1, "title": "午饭", "amount": 25.5, "type": "expense", "category": "餐饮"},
-  {"id": 2, "title": "工资", "amount": 8000, "type": "income", "category": "工资"},
-  {"id": 3, "title": "电影票", "amount": 50, "type": "expense", "category": "娱乐"},
-  {"id": 4, "title": "出租车", "amount": 30, "type": "expense", "category": "交通"},
-  {"id": 5, "title": "股票分红", "amount": 200, "type": "income", "category": "投资"},
-  {"id": 6, "title": "书籍", "amount": 120, "type": "expense", "category": "教育"},
-  {"id": 7, "title": "房租", "amount": 3000, "type": "expense", "category": "住房"},
-  {"id": 8, "title": "兼职收入", "amount": 500, "type": "income", "category": "兼职"},
-]
 
 
 class RecordCreate(BaseModel):
@@ -36,19 +27,52 @@ def home():
   return {"message": "记账本后端启动成功！"}
 
 
+# 1. 查：从数据库表里查出所有账单
 @app.get("/records")
 def get_records():
-  return records
+  with SessionLocal() as db:
+    return db.scalars(select(RecordDB)).all()
 
 
+# 2. 增：创建一条 RecordDB 记录并保存到硬盘
 @app.post("/records")
 def create_record(record: RecordCreate):
-  new_record = {
-    "id": len(records) + 1,
-    "title": record.title,
-    "amount": record.amount,
-    "type": record.type,
-    "category": record.category,
-  }
-  records.append(new_record)
-  return new_record
+  with SessionLocal() as db:
+    new_record = RecordDB(
+      title=record.title,
+      amount=record.amount,
+      type=record.type,
+      category=record.category,
+    )
+    db.add(new_record)
+    db.commit()  # 真正写入 budget.db 文件（相当于按 Ctrl+S 保存）
+    db.refresh(new_record)  # 把数据库自动生成的 id 同步回对象里
+    return new_record
+
+
+# 3. 删：按 id 找到那条记录并删除
+@app.delete("/records/{record_id}")
+def delete_record(record_id: int):
+  with SessionLocal() as db:
+    item = db.get(RecordDB, record_id)  # 一行代码按主键查找，不用再写 for 循环！
+    if not item:
+      raise HTTPException(status_code=404, detail="找不到这条账单")
+    db.delete(item)
+    db.commit()
+    return {"message": "删除成功"}
+
+
+# 4. 改：按 id 找到记录，修改字段并提交保存
+@app.put("/records/{record_id}")
+def update_record(record_id: int, record: RecordCreate):
+  with SessionLocal() as db:
+    item = db.get(RecordDB, record_id)
+    if not item:
+      raise HTTPException(status_code=404, detail="找不到这条账单")
+    item.title = record.title
+    item.amount = record.amount
+    item.type = record.type
+    item.category = record.category
+    db.commit()
+    db.refresh(item)
+    return item
