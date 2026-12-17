@@ -2,33 +2,25 @@
   <div>
     <h1>我的记账本</h1>
 
-    <!-- 1. 顶部收支汇总（自动计算，保留 2 位小数） -->
-    <div>
-      <p>总收入：{{ totalIncome.toFixed(2) }} 元</p>
-      <p>总支出：{{ totalExpense.toFixed(2) }} 元</p>
-      <p>结余：{{ balance.toFixed(2) }} 元</p>
-    </div>
+  <div>
+  <p>总收入：{{ totalIncome.toFixed(2) }} 元</p>
+  <p>总支出：{{ totalExpense.toFixed(2) }} 元</p>
+  <p>结余：{{ balance.toFixed(2) }} 元</p>
+  </div>
 
-    <hr />
+    <!-- ← 新增：1 个输入框 + 1 个按钮 -->
 
-    <!-- 2. 记一笔表单 -->
-    <div>
-      <input v-model.trim="form.title" placeholder="名称（如：奶茶）" />
-      <input v-model.number="form.amount" type="number" placeholder="金额" />
+    <input v-model="newTitle" placeholder="名称（如：奶茶）" />
+    <input v-model="newAmount" type="number" placeholder="金额"/>
 
-      <select v-model="form.type">
-        <option value="expense">支出</option>
-        <option value="income">收入</option>
-      </select>
+    <select v-model="newType">
+      <option value="expense">支出</option>
+      <option value="income">收入</option>
+    </select>
 
-      <input v-model.trim="form.category" placeholder="分类（如：餐饮）" />
+    <input v-model="newCategory" placeholder="分类（如：餐饮）" />
+    <button @click="add">记一笔</button>
 
-      <button @click="addRecord">记一笔</button>
-    </div>
-
-    <hr />
-
-    <!-- 3. 账单列表 -->
     <ul>
       <li v-for="item in records" :key="item.id">
         [{{ item.category }}] {{ item.title }}：
@@ -39,24 +31,40 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref,computed,onMounted } from 'vue'
+import axios from 'axios'
 
-// 账单列表（还是先用假数据）
-const records = ref([
-  { id: 1, title: '午饭', amount: 25.5, type: 'expense', category: '餐饮' },
-  { id: 2, title: '工资', amount: 8000, type: 'income', category: '工资' },
-  { id: 3, title: '电影票', amount: 50, type: 'expense', category: '娱乐' },
-])
+// 先用 3 条假数据练前端语法，第 4 关再换成从后端拿
+const records = ref([])
 
-// 表单数据：用 reactive 包一个对象，读写不用加 .value
-const form = reactive({
-  title: '',
-  amount: '',
-  type: 'expense',
-  category: '餐饮',
-})
+// ← 新增：存输入框里的文字，一开始是空字符串
+const newTitle = ref('')
+const newAmount = ref('')
+const newType = ref('expense') 
+const newCategory = ref('餐饮') 
 
-// 自动计算总收入（records 一变，这里自动重算！）
+// ← 新增：点按钮时运行的函数
+async function add() {
+    // 如果没填名称，或者没填金额，就弹窗提醒并结束
+  if (!newTitle.value || !newAmount.value) {
+    alert('请先填写名称和金额')
+    return
+  }
+  records.value.push({
+    id: records.value.length + 1,
+    title: newTitle.value,
+    amount: Number(newAmount.value),  // 转成数字，类似 Python 的 float()
+    type: newType.value,
+    category: newCategory.value
+  })
+  newTitle.value = ''  // 添加完把输入框清空
+  newAmount.value= ''
+
+
+  await loadRecords()//保存完后，重新向后端要一次最新列表
+}
+
+// 自动计算总收入（records 一变，这里自动重算）
 const totalIncome = computed(() => {
   let sum = 0
   for (const item of records.value) {
@@ -78,28 +86,18 @@ const totalExpense = computed(() => {
   return sum
 })
 
-// 自动计算结余
+// 自动计算结余（收入 - 支出）
 const balance = computed(() => totalIncome.value - totalExpense.value)
 
-// 点击“记一笔”按钮时执行
-function addRecord() {
-  // 没填名称或金额大于 0 才允许添加
-  if (!form.title || !form.amount || form.amount <= 0) {
-    alert('请填写名称和大于 0 的金额')
-    return
-  }
-
-  // 往列表末尾加一条新账单（注意 ref 要用 .value）
-  records.value.push({
-    id: records.value.length + 1,
-    title: form.title,
-    amount: Number(form.amount),
-    type: form.type,
-    category: form.category || '其他',
-  })
-
-  // 添加完清空名称和金额，方便记下一笔
-  form.title = ''
-  form.amount = ''
+// 向后端 GET /records 要所有账单
+async function loadRecords() {
+  const res = await axios.get('http://127.0.0.1:8000/records')
+  records.value = res.data   // 后端返回的列表就在 res.data 里
 }
+
+// 网页刚打开时，自动执行一次 loadRecords
+onMounted(() => {
+  loadRecords()
+})
+
 </script>
